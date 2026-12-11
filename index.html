@@ -106,7 +106,7 @@ aside{
 #tools{border-right:1px solid var(--border);}
 #gcodePanel{border-left:1px solid var(--border);display:flex;flex-direction:column;}
 
-.tabs{display:flex;border-bottom:1px solid var(--border);}
+.tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border);}
 .tab-btn{
   flex:1;
   background:none;
@@ -234,11 +234,30 @@ input[type=range]{accent-color:var(--accent);}
   padding:18px;
 }
 #bedCanvas{
+  position:relative;
+  display:block;
   box-shadow:0 25px 60px -15px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,0,0,0.4);
   border-radius:3px;
   touch-action:none;
   cursor:default;
 }
+#bedSurface{position:relative;}
+#bedCameraLayer{position:absolute;top:0;overflow:hidden;background:var(--paper);pointer-events:none;}
+#bedLiveVideo{position:absolute;width:100%;height:100%;object-fit:fill;}
+.reference-card{display:grid;gap:9px;padding:12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--panel-2);}
+.reference-card h3,.reference-card p{margin:0;}
+.reference-card h3{font-size:13px;}
+.reference-card input[type=file]{max-width:100%;font-size:12px;}
+.reference-card input[type=file]::file-selector-button{margin-right:6px;cursor:pointer;}
+.reference-card button:disabled{opacity:.5;cursor:default;}
+.reference-status{font-size:11.5px;line-height:1.45;color:var(--text-muted);}
+.reference-status[data-warning]{color:#ffad7e;}
+#bedCameraFrame{position:relative;cursor:crosshair;outline-offset:3px;touch-action:manipulation;}
+#bedCameraPreview{display:block;width:100%;border-radius:6px;}
+#bedCameraMarkers{position:absolute;inset:0;pointer-events:none;}
+.camera-marker{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--accent);color:#15140f;font:bold 11px 'JetBrains Mono',monospace;box-shadow:0 0 0 2px #fff;}
+#bedCameraCursor{position:absolute;display:none;pointer-events:none;transform:translate(-50%,-50%);color:#fff;text-shadow:0 0 3px #15140f;}
+#bedCameraFrame:focus-visible #bedCameraCursor{display:block;}
 #stageHint{
   font-size:10.5px;
   color:var(--text-muted);
@@ -466,9 +485,11 @@ footer a:hover{text-decoration:underline;}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:6px;}
 
 @media (max-width: 900px){
-  main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;}
+  body{height:auto;overflow:auto;}
+  #app{height:auto;min-height:100vh;}
+  main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;}
   #tools{order:1;border-right:none;border-bottom:1px solid var(--border);max-height:38vh;}
-  #stage{order:2;}
+  #stage{order:2;height:52vh;min-height:360px;}
   #gcodePanel{order:3;border-left:none;border-top:1px solid var(--border);max-height:34vh;}
 }
 </style>
@@ -483,7 +504,7 @@ footer a:hover{text-decoration:underline;}
 <div class="printer-select">
 <div>
 <label>Printer</label>
-<select id="printerSelect"><option value="a1mini">A1 mini (180×180)</option><option value="a1">A1 (256×256)</option><option value="p1p">P1P (256×256)</option><option value="p1s">P1S (256×256)</option><option value="p2s">P2S (256×256)</option><option value="x1c">X1 Carbon (256×256)</option><option value="x1e">X1E (256×256)</option><option value="x2d">X2D (256×256)</option><option value="a2l">A2L (330×320)</option><option value="h2d">H2D (325×320)</option><option value="h2s">H2S (340×320)</option><option value="custom">Custom (220×220)</option></select>
+<select id="printerSelect"></select>
 </div>
 <div class="row" id="customBedFields" style="display: flex;">
 <input id="customW" placeholder="width mm" style="width:80px;" type="number"/>
@@ -499,6 +520,7 @@ footer a:hover{text-decoration:underline;}
 <button class="tab-btn active" data-tab="text">Text</button>
 <button class="tab-btn" data-tab="shapes">Shapes</button>
 <button class="tab-btn" data-tab="image">Image</button>
+<button class="tab-btn" data-tab="reference">Bed view</button>
 <button class="tab-btn" data-tab="tmf">3MF</button>
 <button class="tab-btn" data-tab="handwrite">Handwrite</button>
 <button class="tab-btn" data-tab="layers">Layers</button>
@@ -638,6 +660,44 @@ footer a:hover{text-decoration:underline;}
 <p class="help-note">Works best with high-contrast photos, logos or line drawings. Everything happens in your browser — nothing is uploaded anywhere.</p>
 </div>
 <!-- 3MF IMPORT -->
+<div class="panel-section" data-panel="reference">
+<p class="help-note">See where your drawing lands. These backgrounds are for alignment only and never become G-code.</p>
+<div class="reference-card">
+<h3>Paper photo</h3>
+<p class="reference-status">Crop the photo to the paper edges first. The whole photo maps to the selected sheet; it is never shrunk to fit the bed.</p>
+<div class="row">
+<div class="field"><label for="bedPaperSize">Paper size</label><select id="bedPaperSize">
+<option value="">Choose size</option><option>A0</option><option>A1</option><option>A2</option><option>A3</option><option>A4</option><option>A5</option><option>A6</option><option>Letter</option><option>Legal</option><option>Custom</option>
+</select></div>
+<div class="field"><label for="bedPaperOrientation">Orientation</label><select id="bedPaperOrientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
+</div>
+<div id="bedPaperCustom" hidden><div class="row">
+<div class="field"><label for="bedPaperWidth">Width (mm)</label><input id="bedPaperWidth" type="number" min="1" step="any" value="210"/></div>
+<div class="field"><label for="bedPaperHeight">Height (mm)</label><input id="bedPaperHeight" type="number" min="1" step="any" value="297"/></div>
+</div></div>
+<div class="row">
+<div class="field"><label for="bedPaperX">From left (mm)</label><input id="bedPaperX" type="number" step="any" value="0"/></div>
+<div class="field"><label for="bedPaperY">From back (mm)</label><input id="bedPaperY" type="number" step="any" value="0"/></div>
+</div>
+<div class="field"><label for="bedPhotoInput">Choose photo</label><input id="bedPhotoInput" type="file" accept="image/*" disabled/></div>
+<p class="reference-status" id="bedPhotoStatus" role="status">Select a paper size to enable photo upload.</p>
+<button class="btn btn-sm" id="bedPhotoRemove" type="button" disabled>Remove photo</button>
+</div>
+<div class="reference-card">
+<h3>Live camera</h3>
+<p class="reference-status">Keep the entire bed in frame and hold the camera still after marking the corners. Recalibrate if it moves. Stop the camera to return to your photo.</p>
+<div class="row">
+<button class="btn btn-sm" id="bedCameraStart" type="button">Start camera</button>
+<button class="btn btn-sm" id="bedCameraStop" type="button" disabled>Stop</button>
+</div>
+<div id="bedCameraFrame" hidden tabindex="0" role="group" aria-label="Camera calibration. Use arrow keys to move the cursor and Enter to mark a corner." aria-describedby="bedCameraStatus">
+<video id="bedCameraPreview" muted playsinline></video><div id="bedCameraMarkers" aria-hidden="true"></div><span id="bedCameraCursor" aria-hidden="true">＋</span>
+</div>
+<p class="reference-status" id="bedCameraStatus" role="status">Camera and photos stay on this device.</p>
+<button class="btn btn-sm" id="bedCameraReset" type="button" disabled>Reset corners</button>
+</div>
+<div class="field"><label for="bedReferenceOpacity">Background opacity</label><input id="bedReferenceOpacity" type="range" min="15" max="100" value="80"/></div>
+</div>
 <div class="panel-section" data-panel="tmf">
 <div class="dropzone" id="tmfDropzone">
 <div id="tmfDropzoneText">Click or drop a Bambu Lab .3mf file here</div>
@@ -741,7 +801,10 @@ footer a:hover{text-decoration:underline;}
 </div>
 </aside>
 <section id="stage">
+<div id="bedSurface">
+<div id="bedCameraLayer" hidden aria-hidden="true"><video id="bedLiveVideo" muted playsinline></video></div>
 <canvas height="695" id="bedCanvas" style="width: 742.719px; height: 695px;" width="743"></canvas>
+</div>
 <div id="statsBar"><b>Custom</b> 330×320mm · Items <b>0</b> · Strokes <b>0</b> · Ink <b>0.00m</b> · <span style="color:var(--danger)">shaded = unreachable by the pen</span></div>
 <div id="stageHint">drag to move · corner to resize · top handle to rotate · top edge = back (max Y)</div>
 </section>
@@ -815,6 +878,7 @@ const PRINTERS = [
   {id:'x1e',    name:'X1E',     w:256, h:256, note:'Enclosed — open the door/lid to mount the pen holder.'},
   {id:'x2d',    name:'X2D',     w:256, h:256, note:'Dual-nozzle X-series. Bed shown is the main-nozzle build area (256×256mm).'},
   {id:'a2l',    name:'A2L',     w:330, h:320, note:'Bambu sells an official clip-on Pen Module for this printer — no DIY mount needed.'},
+  {id:'h2c',    name:'H2C',     w:330, h:320, note:'Plotting area: 330×320 mm.'},
   {id:'h2d',    name:'H2D',     w:325, h:320, note:'Official Pen Module available. Bed shown is the single-nozzle area (325×320mm).'},
   {id:'h2s',    name:'H2S',     w:340, h:320, note:'Official Pen Module available.'},
   {id:'custom', name:'Custom',  w:220, h:220, note:'Enter your own bed size on the right.'},
@@ -1128,6 +1192,7 @@ function layoutGlyphText(text, glyphSet, spacing, forceUpper, fallbackSet, jitte
 let printer = {...PRINTERS[1]};
 let bedW = printer.w, bedH = printer.h;
 let items = [];
+let preview = null;
 let selectedId = null;
 let selectedFont = FONTS[0];
 let selectedShape = 'rect';
@@ -2440,6 +2505,246 @@ const stage = document.getElementById('stage');
 let pxPerMm = 1;
 const RULER = 26; // px space for ruler
 
+const paperSizes = {A0:[841,1189], A1:[594,841], A2:[420,594], A3:[297,420], A4:[210,297], A5:[148,210], A6:[105,148], Letter:[215.9,279.4], Legal:[215.9,355.6]};
+const reference = Object.fromEntries([
+  'PaperSize', 'PaperOrientation', 'PaperCustom', 'PaperWidth', 'PaperHeight', 'PaperX', 'PaperY',
+  'PhotoInput', 'PhotoStatus', 'PhotoRemove', 'ReferenceOpacity', 'CameraLayer', 'LiveVideo',
+  'CameraStart', 'CameraStop', 'CameraFrame', 'CameraPreview', 'CameraMarkers', 'CameraCursor', 'CameraStatus', 'CameraReset',
+].map(name=>[name, document.getElementById('bed'+name)]));
+let referencePhoto = null, photoRequest = 0;
+let cameraStream = null, cameraRequest = 0, cameraPending = false, cameraReady = false;
+let cameraCorners = [], cameraTransform = null;
+let cameraCursor = {x:.5, y:.5};
+const cameraCornerNames = ['back-left', 'back-right', 'front-right', 'front-left'];
+
+function referenceMessage(element, message, warning=false){
+  element.textContent = message;
+  element.toggleAttribute('data-warning', warning);
+}
+function paperRect(){
+  const size = reference.PaperSize.value;
+  let dimensions = paperSizes[size];
+  if(size==='Custom') dimensions = [reference.PaperWidth.valueAsNumber, reference.PaperHeight.valueAsNumber];
+  if(!dimensions || !dimensions.every(value=>Number.isFinite(value) && value>=1)) return null;
+  const [width,height] = size!=='Custom' && reference.PaperOrientation.value==='landscape'
+    ? [...dimensions].reverse() : dimensions;
+  return {width, height, x:reference.PaperX.valueAsNumber || 0, y:reference.PaperY.valueAsNumber || 0};
+}
+function updatePaperControls(){
+  const custom = reference.PaperSize.value==='Custom';
+  reference.PaperCustom.hidden = !custom;
+  reference.PaperOrientation.disabled = custom;
+  const rect = paperRect();
+  reference.PhotoInput.disabled = !rect;
+  reference.PhotoRemove.disabled = !referencePhoto;
+  if(!rect){
+    referenceMessage(reference.PhotoStatus, custom ? 'Enter a width and height of at least 1 mm.' : 'Select a paper size to enable photo upload.');
+    return;
+  }
+  const {x,y,width,height} = rect;
+  const outside = x>=bedW || y>=bedH || x+width<=0 || y+height<=0;
+  const cropped = x<0 || y<0 || x+width>bedW || y+height>bedH;
+  const fit = outside ? ' · Off the bed. Adjust the offsets.' : cropped ? ' · Extends past the bed; only the overlap is shown.' : '';
+  referenceMessage(reference.PhotoStatus, `${width} × ${height} mm${fit}${referencePhoto ? '' : ' Choose a photo.'}`, cropped);
+}
+function repaintReference(){
+  if(preview) renderPreviewFrame();
+  else draw();
+}
+
+function solveCameraTransform(points){
+  const turns = points.map((point,index)=>{
+    const next = points[(index+1)%4], after = points[(index+2)%4];
+    return (next.x-point.x)*(after.y-next.y) - (next.y-point.y)*(after.x-next.x);
+  });
+  if(!turns.every(turn=>turn>0.0001)) return null;
+  const origin = points[0];
+  const targets = [[1,0],[1,1],[0,1]];
+  const rows = points.slice(1).flatMap((point,index)=>{
+    const x = point.x-origin.x, y = point.y-origin.y;
+    const [u,v] = targets[index];
+    return [[x,y,0,0,-u*x,-u*y,u], [0,0,x,y,-v*x,-v*y,v]];
+  });
+  for(let col=0;col<6;col++){
+    let pivot = col;
+    for(let row=col+1;row<6;row++) if(Math.abs(rows[row][col])>Math.abs(rows[pivot][col])) pivot=row;
+    if(Math.abs(rows[pivot][col])<1e-8) return null;
+    [rows[col],rows[pivot]] = [rows[pivot],rows[col]];
+    const divisor = rows[col][col];
+    rows[col] = rows[col].map(value=>value/divisor);
+    for(let row=0;row<6;row++){
+      if(row===col) continue;
+      const factor = rows[row][col];
+      rows[row] = rows[row].map((value,index)=>value-factor*rows[col][index]);
+    }
+  }
+  return {origin, values:rows.map(row=>row[6]), bedWidth:bedW, bedHeight:bedH, printerId:printer.id};
+}
+function syncCameraLayer(){
+  reference.CameraLayer.hidden = !cameraTransform;
+  if(!cameraTransform) return;
+  const width = mmToPx(bedW), height = mmToPx(bedH);
+  const {origin, values:[xx,xy,yx,yy,wx,wy]} = cameraTransform;
+  const video = reference.LiveVideo;
+  Object.assign(reference.CameraLayer.style, {left:RULER+'px', width:width+'px', height:height+'px'});
+  Object.assign(video.style, {
+    left:-origin.x*width+'px', top:-origin.y*height+'px', transformOrigin:`${origin.x*100}% ${origin.y*100}%`,
+    transform:`matrix3d(${[xx,yx*height/width,0,wx/width, xy*width/height,yy,0,wy/height, 0,0,1,0, 0,0,0,1].join(',')})`,
+    opacity:Number(reference.ReferenceOpacity.value)/100,
+  });
+}
+function updateCameraControls(message, warning=false){
+  reference.CameraStart.disabled = cameraPending || !!cameraStream;
+  reference.CameraStop.disabled = !cameraPending && !cameraStream;
+  reference.CameraReset.disabled = !cameraCorners.length;
+  reference.CameraFrame.hidden = !cameraReady;
+  reference.CameraMarkers.replaceChildren(...cameraCorners.map((point,index)=>{
+    const marker = document.createElement('span');
+    marker.className = 'camera-marker';
+    marker.textContent = index+1;
+    marker.style.left = point.x*100+'%';
+    marker.style.top = point.y*100+'%';
+    return marker;
+  }));
+  reference.CameraCursor.style.left = cameraCursor.x*100+'%';
+  reference.CameraCursor.style.top = cameraCursor.y*100+'%';
+  if(message) referenceMessage(reference.CameraStatus, message, warning);
+}
+function resetCameraCorners(message='Mark the back-left corner of the bed.', warning=false){
+  cameraCorners = [];
+  cameraTransform = null;
+  updateCameraControls(message, warning);
+  syncCameraLayer();
+}
+function markCameraCorner(point){
+  if(!cameraReady || cameraTransform) return;
+  cameraCorners.push(point);
+  if(cameraCorners.length<4){
+    updateCameraControls(`Mark the ${cameraCornerNames[cameraCorners.length]} corner.`);
+    return;
+  }
+  cameraTransform = solveCameraTransform(cameraCorners);
+  if(!cameraTransform) resetCameraCorners('Corners must trace the bed in order without crossing. Start at the back-left.', true);
+  else updateCameraControls('Live and aligned. Reset the corners if the camera or bed moves.');
+  syncCameraLayer();
+  repaintReference();
+}
+function stopBedCamera(message='Camera stopped.', warning=false){
+  cameraRequest++;
+  cameraPending = false;
+  cameraReady = false;
+  cameraStream?.getTracks().forEach(track=>track.stop());
+  cameraStream = null;
+  reference.CameraPreview.srcObject = null;
+  reference.LiveVideo.srcObject = null;
+  resetCameraCorners(message, warning);
+  repaintReference();
+}
+
+['PaperSize','PaperOrientation','PaperWidth','PaperHeight','PaperX','PaperY'].forEach(name=>{
+  reference[name].addEventListener('input', ()=>{
+    updatePaperControls();
+    repaintReference();
+  });
+});
+reference.PhotoInput.addEventListener('change', async ()=>{
+  const file = reference.PhotoInput.files[0];
+  reference.PhotoInput.value = '';
+  if(!file || !paperRect()) return;
+  const request = ++photoRequest;
+  const photo = new Image();
+  const url = URL.createObjectURL(file);
+  reference.PhotoRemove.disabled = false;
+  referenceMessage(reference.PhotoStatus, 'Opening photo…');
+  try{
+    photo.src = url;
+    await photo.decode();
+    if(request!==photoRequest) return;
+    referencePhoto = photo;
+    if(cameraStream || cameraPending) stopBedCamera();
+    updatePaperControls();
+    repaintReference();
+  }catch{
+    if(request!==photoRequest) return;
+    updatePaperControls();
+    referenceMessage(reference.PhotoStatus, 'Could not open this photo. Try a JPEG, PNG or WebP file.', true);
+  }finally{
+    URL.revokeObjectURL(url);
+  }
+});
+reference.PhotoRemove.addEventListener('click', ()=>{
+  photoRequest++;
+  referencePhoto = null;
+  updatePaperControls();
+  repaintReference();
+});
+reference.ReferenceOpacity.addEventListener('input', ()=>{
+  syncCameraLayer();
+  repaintReference();
+});
+reference.CameraStart.addEventListener('click', async ()=>{
+  if(!navigator.mediaDevices?.getUserMedia){
+    referenceMessage(reference.CameraStatus, 'Camera access requires HTTPS and a supported browser. Open the site directly if it is embedded.', true);
+    return;
+  }
+  const request = ++cameraRequest;
+  cameraPending = true;
+  updateCameraControls('Waiting for camera permission…');
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    if(request!==cameraRequest){
+      stream.getTracks().forEach(track=>track.stop());
+      return;
+    }
+    cameraStream = stream;
+    stream.getVideoTracks().forEach(track=>track.addEventListener('ended', ()=>{
+      if(cameraStream===stream) stopBedCamera('Camera disconnected.', true);
+    }));
+    reference.CameraPreview.srcObject = stream;
+    reference.LiveVideo.srcObject = stream;
+    await Promise.all([reference.CameraPreview.play(), reference.LiveVideo.play()]);
+    if(request!==cameraRequest) return;
+    cameraPending = false;
+    cameraReady = true;
+    resetCameraCorners();
+  }catch(error){
+    if(request!==cameraRequest) return;
+    const message = error.name==='NotAllowedError' ? 'Camera permission was denied. Allow access and try again.'
+      : error.name==='NotFoundError' ? 'No camera was found on this device.' : 'Could not start the camera. Check that it is connected and not in use.';
+    stopBedCamera(message, true);
+  }
+});
+reference.CameraStop.addEventListener('click', ()=>stopBedCamera());
+reference.CameraReset.addEventListener('click', ()=>{
+  resetCameraCorners();
+  repaintReference();
+});
+reference.CameraPreview.addEventListener('resize', ()=>{
+  if(!cameraReady || !cameraCorners.length) return;
+  resetCameraCorners('Camera framing changed. Mark the back-left corner again.', true);
+  repaintReference();
+});
+reference.CameraFrame.addEventListener('click', event=>{
+  const rect = reference.CameraPreview.getBoundingClientRect();
+  if(!rect.width || !rect.height) return;
+  markCameraCorner({x:clamp((event.clientX-rect.left)/rect.width,0,1), y:clamp((event.clientY-rect.top)/rect.height,0,1)});
+});
+reference.CameraFrame.addEventListener('keydown', event=>{
+  const moves = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]};
+  if(event.key==='Enter' || event.key===' '){
+    event.preventDefault();
+    markCameraCorner({...cameraCursor});
+  }else if(moves[event.key]){
+    event.preventDefault();
+    const [dx,dy] = moves[event.key], step = event.shiftKey ? .05 : .005;
+    cameraCursor = {x:clamp(cameraCursor.x+dx*step,0,1), y:clamp(cameraCursor.y+dy*step,0,1)};
+    updateCameraControls();
+  }
+});
+window.addEventListener('pagehide', ()=>{
+  if(cameraStream || cameraPending) stopBedCamera();
+});
+
 function layoutCanvas(){
   const below = document.getElementById('statsBar').offsetHeight
               + document.getElementById('stageHint').offsetHeight + 24; // their margins
@@ -2456,15 +2761,28 @@ function layoutCanvas(){
   canvas.style.height = cssH+'px';
   canvas.width = Math.round(cssW*dpr);
   canvas.height = Math.round(cssH*dpr);
-  draw();
+  syncCameraLayer();
+  repaintReference();
 }
 
 function mmToPx(mm){ return mm*pxPerMm; }
 
 function drawBase(){
   // paper
-  ctx.fillStyle = '#f3eee0';
-  ctx.fillRect(0,0, mmToPx(bedW), mmToPx(bedH));
+  const rect = referencePhoto && paperRect();
+  if(!cameraTransform){
+    ctx.fillStyle = '#f3eee0';
+    ctx.fillRect(0,0, mmToPx(bedW), mmToPx(bedH));
+    if(rect){
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0,0,mmToPx(bedW),mmToPx(bedH));
+      ctx.clip();
+      ctx.globalAlpha = Number(reference.ReferenceOpacity.value)/100;
+      ctx.drawImage(referencePhoto,mmToPx(rect.x),mmToPx(rect.y),mmToPx(rect.width),mmToPx(rect.height));
+      ctx.restore();
+    }
+  }
 
   // grid
   ctx.lineWidth=1;
@@ -2534,7 +2852,7 @@ function drawBase(){
   }
 
   // empty hint
-  if(items.length===0){
+  if(items.length===0 && !rect && !cameraTransform){
     ctx.fillStyle='rgba(0,0,0,0.28)';
     ctx.font='14px Inter, sans-serif';
     ctx.textAlign='center';
@@ -3442,6 +3760,10 @@ function applyPrinter(){
     bedW=printer.w; bedH=printer.h;
   }
   document.getElementById('printerInfo').textContent = printer.note;
+  if(cameraTransform && (cameraTransform.bedWidth!==bedW || cameraTransform.bedHeight!==bedH || cameraTransform.printerId!==printer.id)){
+    resetCameraCorners('Printer or bed size changed. Mark the back-left corner again.', true);
+  }
+  updatePaperControls();
   layoutCanvas();
 }
 printerSelect.addEventListener('change', ()=>{
@@ -4108,7 +4430,6 @@ function sampleArcForPreview(from,to,i,j,r,cw){
   return pts;
 }
 
-let preview=null; // {moves, cum, total, speed, time, running, raf, src}
 function previewPositionAt(time){
   const {idx,frac}=previewIndexAt(time);
   const m=preview.moves[idx];
